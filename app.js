@@ -19,14 +19,14 @@ let totalPlayersCount = 1;
 let currentRound = 1;
 let gameTopic = "";
 
-// ================= คลังคำถาม (สุ่มเอาไปใช้) =================
+// ================= คลังคำถาม =================
 const topicBank = [
     "สิ่งที่ต้องมีในตู้เย็น", "เมนูอาหารตามสั่งยอดฮิต", "ของที่ต้องพกไปทะเล",
     "ยี่ห้อรถยนต์ที่เห็นบ่อยสุด", "แอปพลิเคชันที่ขาดไม่ได้", "ผลไม้สีแดง",
     "สัตว์เลี้ยงยอดฮิต", "คำอุทานเวลาตกใจ", "สถานที่ออกเดทแรก", 
     "ของที่มักจะหายบ่อยๆ", "อาชีพในฝันตอนเด็ก", "เหตุผลที่มาสาย",
     "สัตว์ที่เจอในสวนสัตว์", "ขนมกินเล่นในร้านสะดวกซื้อ", "ของที่เห็นแล้วนึกถึงแฟนเก่า",
-    "คำที่ขึ้นต้นด้วยตัว ก.", "วงดนตรีไทยที่ชอบ", "สถานที่ท่องเที่ยวในไทย"
+    "สิ่งที่เจอในห้องน้ำ", "ของขวัญวันเกิดยอดฮิต", "เมนูน้ำชงร้านคาเฟ่"
 ];
 
 function getRandomTopic() {
@@ -126,7 +126,7 @@ function initPlayerSession() {
         }
     });
 
-    // ฟังการเปลี่ยนหน้าจอหลัก
+    // เปลี่ยนหน้าจอตามสถานะห้อง
     db.ref(`rooms/${roomCode}/state`).on("value", (snapshot) => {
         let state = snapshot.val();
         if (state === "lobby") showScreen("screen-lobby");
@@ -147,14 +147,6 @@ function initPlayerSession() {
         if(snapshot.exists()) {
             currentRound = snapshot.val();
             document.getElementById("topic-round-text").innerText = `โหวตหัวข้อสำหรับรอบที่ ${currentRound}`;
-            db.ref(`rooms/${roomCode}/state`).once('value').then(sSnap => {
-                if(sSnap.val() === "writing") {
-                    db.ref(`rooms/${roomCode}/players/${myName}/answers`).once('value').then(aSnap => {
-                        myAnswers = aSnap.val() || ["", "", "", "", "", "", "", "", ""];
-                        startWritingPhase();
-                    });
-                }
-            });
         }
     });
 }
@@ -210,7 +202,6 @@ function calculateTopicVote(votes) {
     let yesCount = 0;
     for (let p in votes) { if(votes[p] === "yes") yesCount++; }
 
-    // ถ้าผ่าน ให้เซฟหัวข้อลงในคลังหัวข้อของรอบนั้นๆ แล้วไปหน้าเขียน
     if (yesCount >= (totalPlayersCount / 2)) {
         let updates = {};
         updates[`rooms/${roomCode}/state`] = "writing";
@@ -224,7 +215,7 @@ function calculateTopicVote(votes) {
     }
 }
 
-// ================= ระบบเขียน (ล็อกช่องอดีต/อนาคต) =================
+// ================= ระบบเขียน (ปลดล็อกกระดาน อิสระ 100%) =================
 function startWritingPhase() {
     showScreen("screen-write");
     document.getElementById("display-room").innerText = roomCode;
@@ -236,41 +227,34 @@ function startWritingPhase() {
     let writeBoard = document.getElementById("write-board");
     writeBoard.innerHTML = "";
     
-    // คัดแยกช่วงของ Array ตามรอบ (0-2, 3-5, 6-8)
-    let startIndex = (currentRound - 1) * 3;
-    let endIndex = startIndex + 2;
-
+    // สร้างกระดาน ถ้าช่องไหนมีคำตอบเก่าแล้วให้ล็อกสีเทา ถ้าว่างให้พิมพ์ได้
     for (let i = 0; i < 9; i++) {
         let val = myAnswers[i] || "";
-        
-        if (i < startIndex) {
-            // อดีต: เคยเขียนไปแล้ว (สีเทา และล็อก)
+        if (val !== "") {
             writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" value="${val}" disabled class="w-full h-20 text-center text-lg text-gray-400 bg-gray-700 rounded outline-none border border-gray-600 shadow-inner">`;
-        } else if (i >= startIndex && i <= endIndex) {
-            // ปัจจุบัน: รอบที่ต้องพิมพ์ (สีขาวสว่าง พิมพ์ได้)
-            writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" value="${val}" class="w-full h-20 text-center text-lg text-black bg-white rounded outline-none focus:ring-4 focus:ring-yellow-400 shadow-lg" placeholder="พิมพ์คำตอบ...">`;
         } else {
-            // อนาคต: ยังไม่ถึงรอบ (สีมืด และล็อก)
-            writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" value="" disabled class="w-full h-20 text-center text-lg text-gray-600 bg-gray-900 rounded outline-none border border-gray-800" placeholder="รอรอบ ${Math.floor(i/3)+1}">`;
+            writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" class="w-full h-20 text-center text-lg text-black bg-white rounded outline-none focus:ring-4 focus:ring-yellow-400 shadow-lg" placeholder="ว่าง">`;
         }
     }
 }
 
 function submitBoard() {
-    let tempAnswers = [...myAnswers]; 
-    let startIndex = (currentRound - 1) * 3;
-    let endIndex = startIndex + 2;
-    let filledInThisRound = 0;
+    let tempAnswers = [];
+    let newFilledCount = 0;
 
-    // บันทึกเฉพาะช่องที่อยู่ในรอบนี้
-    for (let i = startIndex; i <= endIndex; i++) {
+    for (let i = 0; i < 9; i++) {
         let val = document.getElementById(`input-cell-${i}`).value.trim();
-        tempAnswers[i] = val;
-        if (val !== "") filledInThisRound++;
+        tempAnswers.push(val);
+        
+        // เช็กว่าเพิ่งพิมพ์เพิ่มในรอบนี้ใช่ไหม
+        let oldVal = myAnswers[i] || "";
+        if (oldVal === "" && val !== "") {
+            newFilledCount++;
+        }
     }
 
-    if (filledInThisRound < 3) {
-        return alert(`กรุณากรอกคำตอบให้ครบ 3 ช่องในรอบนี้!`);
+    if (newFilledCount !== 3) {
+        return alert(`กรุณากรอกคำตอบให้ครบ 3 ช่อง! (รอบนี้คุณเพิ่งกรอกไป ${newFilledCount} ช่อง)`);
     }
 
     myAnswers = tempAnswers;
@@ -297,7 +281,7 @@ function checkAllPlayersReady() {
 
         if (allReady && playerNames.length > 0) {
             if (currentRound < 3) {
-                // เปลี่ยนรอบ และกลับไปโหวตหัวข้อใหม่
+                // จบรอบ 1 หรือ 2 -> เข้าหน้าสุ่มหัวข้อรอบถัดไป
                 let updates = {};
                 updates[`rooms/${roomCode}/currentRound`] = currentRound + 1;
                 updates[`rooms/${roomCode}/state`] = "topicVoting";
@@ -306,7 +290,7 @@ function checkAllPlayersReady() {
                 for (let p in players) updates[`rooms/${roomCode}/players/${p}/ready`] = false;
                 db.ref().update(updates);
             } else {
-                // จบ 3 รอบ เข้าหน้าตรวจคะแนน
+                // จบ 3 รอบ -> ตรวจคะแนน
                 db.ref(`rooms/${roomCode}`).update({
                     state: "revealing", turnOrder: playerNames, currentTurnIndex: 0, activeCheck: null
                 });
@@ -320,7 +304,6 @@ function startRevealPhase() {
     showScreen("screen-reveal");
     document.getElementById("display-name").innerText = myName;
     
-    // ดึงหัวข้อทั้ง 3 รอบมาแสดงเตือนความจำ
     db.ref(`rooms/${roomCode}/roundTopics`).once("value").then(tSnap => {
         let rTopics = tSnap.val() || {};
         document.getElementById("reveal-topic-1").innerText = rTopics[1] || "ไม่มีหัวข้อ";
@@ -364,7 +347,7 @@ function startRevealPhase() {
     });
 }
 
-// ================= ฟังก์ชันยกมือ & ไม่ซ้ำ (เหมือนเดิม) =================
+// ================= ฟังก์ชันยกมือ & ไม่ซ้ำ =================
 function clickMyCell(index) {
     if (myAnswers[index] === "") return;
 
@@ -402,7 +385,7 @@ function cancelResponse() {
     db.ref().update(updates);
 }
 
-// ================= หน้าจอ Action Box (รอเพื่อนโหวต) =================
+// ================= แก้บัค: Action Box โชว์คำตอบเพื่อนให้ทุกคนเห็น =================
 function updateActionBox(activeCheck) {
     let box = document.getElementById("action-box");
     let actionText = document.getElementById("action-text");
@@ -421,8 +404,11 @@ function updateActionBox(activeCheck) {
         let noMatchCount = activeCheck.noMatchVotes ? Object.keys(activeCheck.noMatchVotes).length : 0;
         let totalResponded = claimsCount + noMatchCount;
 
+        // จัดรูปแบบคนที่ชูมือให้สวยงาม
         let claimsHtml = "";
-        for (let p in activeCheck.claims) claimsHtml += `<br><span class="text-green-300">🙋 ${p} ชูคำว่า "${activeCheck.claims[p].word}"</span>`;
+        for (let p in activeCheck.claims) {
+            claimsHtml += `<br><span class="text-green-300">🙋 ${p} ชูคำว่า "${activeCheck.claims[p].word}"</span>`;
+        }
 
         if (activeCheck.proposerName === myName) {
             actionText.innerHTML = `คุณถาม: <b class="text-yellow-400">"${activeCheck.word}"</b><br>
@@ -445,9 +431,10 @@ function updateActionBox(activeCheck) {
             let myNoMatch = activeCheck.noMatchVotes && activeCheck.noMatchVotes[myName];
 
             if (myClaim || myNoMatch) {
+                // แก้บัค: เพิ่ม claimsHtml เข้าไปตรงนี้ด้วย เพื่อให้เห็นตอนตอบไปแล้ว
                 actionText.innerHTML = myClaim 
-                    ? `คุณชูคำว่า <b class="text-yellow-400">"${myClaim.word}"</b><br>รอเจ้าของเทิร์นดำเนินการ...`
-                    : `คุณตอบว่า <b class="text-gray-400">"ไม่มีคำซ้ำ"</b><br>รอเพื่อนคนอื่นตรวจสอบ...`;
+                    ? `คุณชูคำว่า <b class="text-yellow-400">"${myClaim.word}"</b><br>รอเจ้าของเทิร์นดำเนินการ... ${claimsHtml}`
+                    : `คุณตอบว่า <b class="text-gray-400">"ไม่มีคำซ้ำ"</b><br>รอเพื่อนคนอื่นตรวจสอบ... ${claimsHtml}`;
                 actionBtns.innerHTML = `<button onclick="cancelResponse()" class="w-full bg-gray-600 hover:bg-gray-500 py-2 rounded font-bold text-white">🔄 เปลี่ยนใจ</button>`;
             } else {
                 actionText.innerHTML = `<b>${activeCheck.proposerName}</b> ถาม: <b class="text-yellow-400">"${activeCheck.word}"</b><br>
@@ -499,6 +486,7 @@ function forceProceedClaim() {
     });
 }
 
+// ================= ลอจิกการโหวต & แจกแต้ม =================
 function startVotingPhase() {
     db.ref(`rooms/${roomCode}/activeCheck`).once('value').then(snap => {
         let ac = snap.val();
