@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>JinxO Online - โหวตหัวข้อ & แบ่ง 3 รอบ</title>
+    <title>JinxO Online - 3 รอบ 3 หัวข้อ</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-gray-900 text-white font-sans p-4 flex flex-col items-center min-h-screen">
@@ -32,7 +32,7 @@
             
             <div id="host-controls-lobby" class="hidden">
                 <button onclick="startGame()" class="w-full bg-blue-500 hover:bg-blue-600 px-6 py-3 rounded-lg text-xl font-bold transition shadow-lg shadow-blue-500/50">
-                    ▶ สุ่มหัวข้อและเริ่มเกม
+                    ▶ สุ่มหัวข้อรอบที่ 1 และเริ่มเกม
                 </button>
                 <button onclick="resetRoom()" class="w-full bg-red-800 hover:bg-red-700 px-6 py-2 rounded-lg text-sm font-bold transition mt-4 border border-red-500">
                     🔄 ล้างข้อมูลห้องเริ่มเล่นรอบใหม่
@@ -49,7 +49,8 @@
         <h2 class="text-xl text-center mb-2">ห้อง: <span id="topic-room" class="text-yellow-400 font-bold"></span></h2>
         
         <div class="bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700 text-center">
-            <p class="text-gray-400 mb-2">หัวข้อที่สุ่มได้คือ...</p>
+            <p id="topic-round-text" class="text-yellow-400 font-bold mb-2 text-xl">โหวตหัวข้อสำหรับรอบที่ ...</p>
+            <p class="text-gray-400 mb-2">หัวข้อที่สุ่มได้คือ</p>
             <h3 id="proposed-topic" class="text-3xl text-green-400 font-bold mb-8 underline underline-offset-8"></h3>
             
             <p class="text-sm text-gray-300 mb-4">ทุกคนโหวตว่าเอาหัวข้อนี้ไหม? (เสียงส่วนใหญ่ชนะ)</p>
@@ -67,26 +68,34 @@
 
     <div id="screen-write" class="w-full max-w-md mt-4 hidden">
         <h2 class="text-xl text-center mb-2">ห้อง: <span id="display-room" class="text-yellow-400 font-bold"></span></h2>
-        <h3 class="text-2xl text-center text-green-400 font-bold mb-4 bg-gray-800 py-2 rounded-lg border border-gray-600"><span id="write-topic"></span></h3>
         
-        <p id="round-info" class="text-center text-yellow-400 font-bold text-2xl mb-1">รอบที่ 1 / 3</p>
-        <p class="text-center text-gray-400 mb-4 text-sm">เติมคำตอบลงในช่องว่าง <b class="text-white">3 ช่อง</b> เท่านั้น</p>
+        <p id="round-info" class="text-center text-yellow-400 font-bold text-xl mb-1 mt-2">รอบที่ 1 / 3</p>
+        <h3 class="text-2xl text-center text-green-400 font-bold mb-4 bg-gray-800 py-2 rounded-lg border border-gray-600 shadow-lg">
+            <span id="write-topic"></span>
+        </h3>
+        
+        <p class="text-center text-gray-400 mb-4 text-sm">เติมคำตอบลงในช่องสว่าง <b class="text-white">3 ช่อง</b> ของรอบนี้เท่านั้น</p>
 
         <div id="write-board" class="grid grid-cols-3 gap-2 mb-6 bg-gray-800 p-3 rounded-xl border border-gray-700">
             </div>
 
-        <button id="btn-submit" onclick="submitBoard()" class="w-full bg-green-500 hover:bg-green-600 px-6 py-3 rounded-lg text-xl font-bold transition">
+        <button id="btn-submit" onclick="submitBoard()" class="w-full bg-green-500 hover:bg-green-600 px-6 py-3 rounded-lg text-xl font-bold transition shadow-lg shadow-green-500/50">
             ส่งคำตอบรอบนี้
         </button>
-        <p id="wait-msg" class="text-center text-yellow-400 mt-4 hidden animate-pulse">รอเพื่อนคนอื่นส่งให้ครบ...</p>
+        <p id="wait-msg" class="text-center text-yellow-400 mt-4 hidden animate-pulse font-bold text-lg">รอเพื่อนคนอื่นส่งให้ครบ...</p>
     </div>
 
     <div id="screen-reveal" class="w-full max-w-md mt-4 hidden">
-        <h3 class="text-xl text-center text-green-400 font-bold mb-4 bg-gray-800 py-2 rounded-lg border border-gray-600 shadow">หัวข้อ: <span id="reveal-topic"></span></h3>
+        
+        <div class="bg-gray-800 p-3 rounded-xl border border-gray-600 shadow mb-4 text-sm text-left w-full space-y-1">
+            <p class="text-green-300">🎯 <b class="text-white">แถวบน (รอบ 1):</b> <span id="reveal-topic-1"></span></p>
+            <p class="text-green-300">🎯 <b class="text-white">แถวกลาง (รอบ 2):</b> <span id="reveal-topic-2"></span></p>
+            <p class="text-green-300">🎯 <b class="text-white">แถวล่าง (รอบ 3):</b> <span id="reveal-topic-3"></span></p>
+        </div>
 
         <div class="flex justify-between items-center mb-4">
             <h2 class="text-lg font-bold">ผู้เล่น: <span id="display-name" class="text-yellow-400"></span></h2>
-            <div class="text-lg bg-gray-800 px-3 py-1 rounded border border-gray-600">แต้มรวม: <span id="total-score" class="text-yellow-400 font-bold">0</span></div>
+            <div class="text-lg bg-gray-800 px-3 py-1 rounded border border-gray-600 shadow">แต้มรวม: <span id="total-score" class="text-yellow-400 font-bold">0</span></div>
         </div>
 
         <div class="bg-purple-900 border border-purple-400 text-center py-2 rounded-lg mb-4 shadow text-lg">
@@ -104,7 +113,7 @@
         
         <div id="bingo-details" class="mt-4 text-center text-sm space-y-1 mb-8"></div>
 
-        <button id="btn-reset-reveal" onclick="resetRoom()" class="w-full bg-red-800 hover:bg-red-700 px-6 py-3 rounded-lg text-lg font-bold transition border border-red-500 mt-4 hidden">
+        <button id="btn-reset-reveal" onclick="resetRoom()" class="w-full bg-red-800 hover:bg-red-700 px-6 py-3 rounded-lg text-lg font-bold transition border border-red-500 mt-4 hidden shadow">
             🔄 จบเกม / เริ่มเล่นรอบใหม่
         </button>
     </div>

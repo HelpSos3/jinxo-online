@@ -25,7 +25,8 @@ const topicBank = [
     "ยี่ห้อรถยนต์ที่เห็นบ่อยสุด", "แอปพลิเคชันที่ขาดไม่ได้", "ผลไม้สีแดง",
     "สัตว์เลี้ยงยอดฮิต", "คำอุทานเวลาตกใจ", "สถานที่ออกเดทแรก", 
     "ของที่มักจะหายบ่อยๆ", "อาชีพในฝันตอนเด็ก", "เหตุผลที่มาสาย",
-    "สัตว์ที่เจอในสวนสัตว์", "ขนมกินเล่นในร้านสะดวกซื้อ", "ของที่เห็นแล้วนึกถึงแฟนเก่า"
+    "สัตว์ที่เจอในสวนสัตว์", "ขนมกินเล่นในร้านสะดวกซื้อ", "ของที่เห็นแล้วนึกถึงแฟนเก่า",
+    "คำที่ขึ้นต้นด้วยตัว ก.", "วงดนตรีไทยที่ชอบ", "สถานที่ท่องเที่ยวในไทย"
 ];
 
 function getRandomTopic() {
@@ -46,7 +47,7 @@ function resetRoom() {
     if(confirm("หัวหน้าห้อง: ต้องการล้างข้อมูลและเริ่มเล่นรอบใหม่ใช่ไหม?")) {
         db.ref(`rooms/${roomCode}`).update({
             state: "lobby", currentRound: 1, activeCheck: null, turnOrder: null, 
-            currentTurnIndex: 0, currentTopic: null, topicVotes: null
+            currentTurnIndex: 0, currentTopic: null, topicVotes: null, roundTopics: null
         });
         db.ref(`rooms/${roomCode}/players`).once('value').then(snap => {
             let players = snap.val();
@@ -125,7 +126,7 @@ function initPlayerSession() {
         }
     });
 
-    // ฟังสถานะการเปลี่ยนหน้าจอหลัก
+    // ฟังการเปลี่ยนหน้าจอหลัก
     db.ref(`rooms/${roomCode}/state`).on("value", (snapshot) => {
         let state = snapshot.val();
         if (state === "lobby") showScreen("screen-lobby");
@@ -142,10 +143,10 @@ function initPlayerSession() {
         if (state === "revealing") startRevealPhase();
     });
 
-    // ฟังรอบของเกม
     db.ref(`rooms/${roomCode}/currentRound`).on("value", (snapshot) => {
         if(snapshot.exists()) {
             currentRound = snapshot.val();
+            document.getElementById("topic-round-text").innerText = `โหวตหัวข้อสำหรับรอบที่ ${currentRound}`;
             db.ref(`rooms/${roomCode}/state`).once('value').then(sSnap => {
                 if(sSnap.val() === "writing") {
                     db.ref(`rooms/${roomCode}/players/${myName}/answers`).once('value').then(aSnap => {
@@ -158,19 +159,21 @@ function initPlayerSession() {
     });
 }
 
-// หัวหน้าห้องกดเริ่มเกม -> เข้าสู่โหมดโหวตหัวข้อ
 function startGame() {
     db.ref(`rooms/${roomCode}`).update({ 
         state: "topicVoting", 
+        currentRound: 1,
         currentTopic: getRandomTopic(),
-        topicVotes: null
+        topicVotes: null,
+        roundTopics: null
     });
 }
 
-// ================= ระบบโหวตหัวข้อ (Phase 1.75) =================
+// ================= ระบบโหวตหัวข้อ =================
 function startTopicVotingPhase() {
     showScreen("screen-topic-vote");
     document.getElementById("topic-room").innerText = roomCode;
+    document.getElementById("topic-round-text").innerText = `โหวตหัวข้อสำหรับรอบที่ ${currentRound}`;
     document.getElementById("topic-vote-btns").classList.remove("hidden");
     document.getElementById("topic-vote-wait").classList.add("hidden");
 
@@ -178,7 +181,6 @@ function startTopicVotingPhase() {
         if(snap.exists()) {
             gameTopic = snap.val();
             document.getElementById("proposed-topic").innerText = gameTopic;
-            // รีเซ็ตปุ่มให้กดใหม่ได้เมื่อหัวข้อเปลี่ยน
             document.getElementById("topic-vote-btns").classList.remove("hidden");
             document.getElementById("topic-vote-wait").classList.add("hidden");
         }
@@ -190,7 +192,6 @@ function startTopicVotingPhase() {
         document.getElementById("topic-vote-count").innerText = count;
         document.getElementById("topic-total").innerText = totalPlayersCount;
 
-        // ถ้าทุกคนโหวตครบแล้ว ให้หัวหน้าห้องเป็นคนคำนวณผล
         if(count === totalPlayersCount) {
             db.ref(`rooms/${roomCode}/host`).once("value").then(hostSnap => {
                 if(hostSnap.val() === myName) calculateTopicVote(votes);
@@ -209,11 +210,13 @@ function calculateTopicVote(votes) {
     let yesCount = 0;
     for (let p in votes) { if(votes[p] === "yes") yesCount++; }
 
-    // ถ้าเห็นด้วยครึ่งนึงขึ้นไป ถือว่าผ่าน! เข้าสู่โหมดเขียน
+    // ถ้าผ่าน ให้เซฟหัวข้อลงในคลังหัวข้อของรอบนั้นๆ แล้วไปหน้าเขียน
     if (yesCount >= (totalPlayersCount / 2)) {
-        db.ref(`rooms/${roomCode}`).update({ state: "writing", currentRound: 1 });
+        let updates = {};
+        updates[`rooms/${roomCode}/state`] = "writing";
+        updates[`rooms/${roomCode}/roundTopics/${currentRound}`] = gameTopic;
+        db.ref().update(updates);
     } else {
-        // โหวตไม่ผ่าน สุ่มหัวข้อใหม่ และล้างโหวต
         db.ref(`rooms/${roomCode}`).update({ 
             currentTopic: getRandomTopic(),
             topicVotes: null 
@@ -221,7 +224,7 @@ function calculateTopicVote(votes) {
     }
 }
 
-// ================= ระบบเขียน 3 รอบ (ล็อกคำเก่า) =================
+// ================= ระบบเขียน (ล็อกช่องอดีต/อนาคต) =================
 function startWritingPhase() {
     showScreen("screen-write");
     document.getElementById("display-room").innerText = roomCode;
@@ -233,29 +236,41 @@ function startWritingPhase() {
     let writeBoard = document.getElementById("write-board");
     writeBoard.innerHTML = "";
     
+    // คัดแยกช่วงของ Array ตามรอบ (0-2, 3-5, 6-8)
+    let startIndex = (currentRound - 1) * 3;
+    let endIndex = startIndex + 2;
+
     for (let i = 0; i < 9; i++) {
         let val = myAnswers[i] || "";
-        if (val !== "") {
-            writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" value="${val}" disabled class="w-full h-20 text-center text-lg text-gray-400 bg-gray-700 rounded outline-none border border-gray-600">`;
+        
+        if (i < startIndex) {
+            // อดีต: เคยเขียนไปแล้ว (สีเทา และล็อก)
+            writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" value="${val}" disabled class="w-full h-20 text-center text-lg text-gray-400 bg-gray-700 rounded outline-none border border-gray-600 shadow-inner">`;
+        } else if (i >= startIndex && i <= endIndex) {
+            // ปัจจุบัน: รอบที่ต้องพิมพ์ (สีขาวสว่าง พิมพ์ได้)
+            writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" value="${val}" class="w-full h-20 text-center text-lg text-black bg-white rounded outline-none focus:ring-4 focus:ring-yellow-400 shadow-lg" placeholder="พิมพ์คำตอบ...">`;
         } else {
-            writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" class="w-full h-20 text-center text-lg text-black rounded outline-none focus:ring-4 focus:ring-yellow-400" placeholder="ว่าง">`;
+            // อนาคต: ยังไม่ถึงรอบ (สีมืด และล็อก)
+            writeBoard.innerHTML += `<input type="text" id="input-cell-${i}" value="" disabled class="w-full h-20 text-center text-lg text-gray-600 bg-gray-900 rounded outline-none border border-gray-800" placeholder="รอรอบ ${Math.floor(i/3)+1}">`;
         }
     }
 }
 
 function submitBoard() {
-    let tempAnswers = [];
-    let totalFilled = 0;
+    let tempAnswers = [...myAnswers]; 
+    let startIndex = (currentRound - 1) * 3;
+    let endIndex = startIndex + 2;
+    let filledInThisRound = 0;
 
-    for (let i = 0; i < 9; i++) {
+    // บันทึกเฉพาะช่องที่อยู่ในรอบนี้
+    for (let i = startIndex; i <= endIndex; i++) {
         let val = document.getElementById(`input-cell-${i}`).value.trim();
-        tempAnswers.push(val);
-        if (val !== "") totalFilled++;
+        tempAnswers[i] = val;
+        if (val !== "") filledInThisRound++;
     }
 
-    let expectedFilled = currentRound * 3;
-    if (totalFilled !== expectedFilled) {
-        return alert(`กรุณากรอกให้ครบ! (คุณต้องเขียนคำตอบใหม่ 3 ช่องในรอบนี้)`);
+    if (filledInThisRound < 3) {
+        return alert(`กรุณากรอกคำตอบให้ครบ 3 ช่องในรอบนี้!`);
     }
 
     myAnswers = tempAnswers;
@@ -282,11 +297,16 @@ function checkAllPlayersReady() {
 
         if (allReady && playerNames.length > 0) {
             if (currentRound < 3) {
+                // เปลี่ยนรอบ และกลับไปโหวตหัวข้อใหม่
                 let updates = {};
                 updates[`rooms/${roomCode}/currentRound`] = currentRound + 1;
+                updates[`rooms/${roomCode}/state`] = "topicVoting";
+                updates[`rooms/${roomCode}/currentTopic`] = getRandomTopic();
+                updates[`rooms/${roomCode}/topicVotes`] = null;
                 for (let p in players) updates[`rooms/${roomCode}/players/${p}/ready`] = false;
                 db.ref().update(updates);
             } else {
+                // จบ 3 รอบ เข้าหน้าตรวจคะแนน
                 db.ref(`rooms/${roomCode}`).update({
                     state: "revealing", turnOrder: playerNames, currentTurnIndex: 0, activeCheck: null
                 });
@@ -299,7 +319,14 @@ function checkAllPlayersReady() {
 function startRevealPhase() {
     showScreen("screen-reveal");
     document.getElementById("display-name").innerText = myName;
-    document.getElementById("reveal-topic").innerText = gameTopic;
+    
+    // ดึงหัวข้อทั้ง 3 รอบมาแสดงเตือนความจำ
+    db.ref(`rooms/${roomCode}/roundTopics`).once("value").then(tSnap => {
+        let rTopics = tSnap.val() || {};
+        document.getElementById("reveal-topic-1").innerText = rTopics[1] || "ไม่มีหัวข้อ";
+        document.getElementById("reveal-topic-2").innerText = rTopics[2] || "ไม่มีหัวข้อ";
+        document.getElementById("reveal-topic-3").innerText = rTopics[3] || "ไม่มีหัวข้อ";
+    });
     
     db.ref(`rooms/${roomCode}/players/${myName}/answers`).once("value").then(snap => {
         myAnswers = snap.val() || ["", "", "", "", "", "", "", "", ""];
@@ -307,7 +334,7 @@ function startRevealPhase() {
         revealBoard.innerHTML = "";
         for (let i = 0; i < 9; i++) {
             revealBoard.innerHTML += `
-                <button id="btn-cell-${i}" onclick="clickMyCell(${i})" class="w-full h-24 flex flex-col items-center justify-center bg-gray-200 text-black text-lg font-bold rounded shadow transition hover:bg-white disabled:opacity-80">
+                <button id="btn-cell-${i}" onclick="clickMyCell(${i})" class="w-full h-24 flex flex-col items-center justify-center bg-gray-200 text-black text-lg font-bold rounded shadow transition hover:bg-white disabled:opacity-80 border-b-4 border-gray-400">
                     <span id="text-cell-${i}" class="truncate w-full px-1">${myAnswers[i] || "-"}</span>
                     <span id="icon-cell-${i}" class="text-2xl mt-1">⬜</span>
                 </button>`;
