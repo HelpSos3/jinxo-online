@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JinxO Online - โหวตหัวข้อ & แบ่ง 3 รอบ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white font-sans p-4 flex flex-col items-center min-h-screen">
+
+    <div id="screen-login" class="w-full max-w-md mt-10 space-y-4">
+        <h1 class="text-5xl font-bold text-yellow-400 text-center mb-8">JinxO!</h1>
+        <div class="bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700">
+            <label class="block text-gray-400 mb-1">รหัสห้อง (Room Code)</label>
+            <input type="text" id="input-room" class="w-full p-3 bg-gray-900 border border-gray-600 rounded text-xl text-center mb-4 uppercase text-yellow-400 focus:border-yellow-400 outline-none" placeholder="เช่น 1234">
+            
+            <label class="block text-gray-400 mb-1">ชื่อผู้เล่น</label>
+            <input type="text" id="input-name" class="w-full p-3 bg-gray-900 border border-gray-600 rounded text-xl text-center mb-6 focus:border-yellow-400 outline-none" placeholder="ใส่ชื่อของคุณ">
+            
+            <button onclick="joinRoom()" class="w-full bg-yellow-500 hover:bg-yellow-600 text-black px-6 py-3 rounded-lg text-xl font-bold transition">
+                เข้าห้องเล่นเกม
+            </button>
+        </div>
+    </div>
+
+    <div id="screen-lobby" class="w-full max-w-md mt-10 hidden">
+        <h2 class="text-3xl text-center mb-6 font-bold">ห้องรหัส: <span id="lobby-room" class="text-yellow-400"></span></h2>
+        
+        <div class="bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700 mb-6">
+            <h3 class="text-xl text-gray-300 mb-4 border-b border-gray-600 pb-2">ผู้เล่นในห้องตอนนี้:</h3>
+            <ul id="player-list" class="space-y-2 text-xl text-green-400 font-bold mb-6"></ul>
+            
+            <div id="host-controls-lobby" class="hidden">
+                <button onclick="startGame()" class="w-full bg-blue-500 hover:bg-blue-600 px-6 py-3 rounded-lg text-xl font-bold transition shadow-lg shadow-blue-500/50">
+                    ▶ สุ่มหัวข้อและเริ่มเกม
+                </button>
+                <button onclick="resetRoom()" class="w-full bg-red-800 hover:bg-red-700 px-6 py-2 rounded-lg text-sm font-bold transition mt-4 border border-red-500">
+                    🔄 ล้างข้อมูลห้องเริ่มเล่นรอบใหม่
+                </button>
+            </div>
+            
+            <p id="msg-waiting-host" class="text-center text-yellow-400 mt-4 animate-pulse hidden">
+                รอหัวหน้าห้องกดเริ่มเกม...
+            </p>
+        </div>
+    </div>
+
+    <div id="screen-topic-vote" class="w-full max-w-md mt-10 hidden">
+        <h2 class="text-xl text-center mb-2">ห้อง: <span id="topic-room" class="text-yellow-400 font-bold"></span></h2>
+        
+        <div class="bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700 text-center">
+            <p class="text-gray-400 mb-2">หัวข้อที่สุ่มได้คือ...</p>
+            <h3 id="proposed-topic" class="text-3xl text-green-400 font-bold mb-8 underline underline-offset-8"></h3>
+            
+            <p class="text-sm text-gray-300 mb-4">ทุกคนโหวตว่าเอาหัวข้อนี้ไหม? (เสียงส่วนใหญ่ชนะ)</p>
+            
+            <div id="topic-vote-btns" class="space-y-3">
+                <button onclick="voteForTopic('yes')" class="w-full bg-green-500 hover:bg-green-600 py-3 rounded-lg font-bold text-white text-xl shadow">✅ เอาหัวข้อนี้</button>
+                <button onclick="voteForTopic('no')" class="w-full bg-red-500 hover:bg-red-600 py-3 rounded-lg font-bold text-white text-xl shadow">❌ เปลี่ยนใหม่</button>
+            </div>
+
+            <p id="topic-vote-wait" class="hidden text-yellow-400 mt-6 animate-pulse text-lg">
+                รอเพื่อนโหวต... (<span id="topic-vote-count">0</span>/<span id="topic-total">0</span> คน)
+            </p>
+        </div>
+    </div>
+
+    <div id="screen-write" class="w-full max-w-md mt-4 hidden">
+        <h2 class="text-xl text-center mb-2">ห้อง: <span id="display-room" class="text-yellow-400 font-bold"></span></h2>
+        <h3 class="text-2xl text-center text-green-400 font-bold mb-4 bg-gray-800 py-2 rounded-lg border border-gray-600"><span id="write-topic"></span></h3>
+        
+        <p id="round-info" class="text-center text-yellow-400 font-bold text-2xl mb-1">รอบที่ 1 / 3</p>
+        <p class="text-center text-gray-400 mb-4 text-sm">เติมคำตอบลงในช่องว่าง <b class="text-white">3 ช่อง</b> เท่านั้น</p>
+
+        <div id="write-board" class="grid grid-cols-3 gap-2 mb-6 bg-gray-800 p-3 rounded-xl border border-gray-700">
+            </div>
+
+        <button id="btn-submit" onclick="submitBoard()" class="w-full bg-green-500 hover:bg-green-600 px-6 py-3 rounded-lg text-xl font-bold transition">
+            ส่งคำตอบรอบนี้
+        </button>
+        <p id="wait-msg" class="text-center text-yellow-400 mt-4 hidden animate-pulse">รอเพื่อนคนอื่นส่งให้ครบ...</p>
+    </div>
+
+    <div id="screen-reveal" class="w-full max-w-md mt-4 hidden">
+        <h3 class="text-xl text-center text-green-400 font-bold mb-4 bg-gray-800 py-2 rounded-lg border border-gray-600 shadow">หัวข้อ: <span id="reveal-topic"></span></h3>
+
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-lg font-bold">ผู้เล่น: <span id="display-name" class="text-yellow-400"></span></h2>
+            <div class="text-lg bg-gray-800 px-3 py-1 rounded border border-gray-600">แต้มรวม: <span id="total-score" class="text-yellow-400 font-bold">0</span></div>
+        </div>
+
+        <div class="bg-purple-900 border border-purple-400 text-center py-2 rounded-lg mb-4 shadow text-lg">
+            ขณะนี้เป็นตาของ: <span id="current-turn-name" class="font-bold text-yellow-300 text-xl animate-pulse">กำลังโหลด...</span>
+        </div>
+
+        <div id="action-box" class="bg-gray-800 border-2 border-gray-600 p-4 rounded-xl mb-4 text-center shadow-lg transition-colors duration-300">
+            <p id="action-text" class="text-lg mb-2">รอคนที่เป็นคิว เลือกคำเพื่อเช็ก...</p>
+            <div id="action-buttons" class="hidden space-y-2 mt-4">
+                </div>
+        </div>
+        
+        <div id="reveal-board" class="grid grid-cols-3 gap-2 bg-gray-800 p-3 rounded-xl border border-gray-700">
+            </div>
+        
+        <div id="bingo-details" class="mt-4 text-center text-sm space-y-1 mb-8"></div>
+
+        <button id="btn-reset-reveal" onclick="resetRoom()" class="w-full bg-red-800 hover:bg-red-700 px-6 py-3 rounded-lg text-lg font-bold transition border border-red-500 mt-4 hidden">
+            🔄 จบเกม / เริ่มเล่นรอบใหม่
+        </button>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
